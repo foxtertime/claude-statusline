@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-12-10
+
+### Исправлено
+- Счётчик токенов в шкале контекста считается от окна авто-компакта (`/autocompact`), как и процент: `9% (37K / 400K)` вместо `9% (37K / 1M)`. С Claude Code 2.1.336 `used_percentage` относится к окну авто-компакта, а в знаменателе стояло полное окно модели. Claude Code не присылает это окно, поэтому статуслайн вычисляет его по токенам и проценту; рядом с моделью по-прежнему полное окно (`Opus 5.5 (1M)`) ([#102](https://github.com/foxtertime/claude-statusline/issues/102)).
+
 ## [1.5.0] — 2026-11-19
 
 ### Изменено
@@ -123,7 +128,8 @@
 - Установщик `install.sh`: копирует скрипт в `~/.claude/statusline.sh`, прописывает `statusLine` в `settings.json` с бэкапом; `git` — опциональная зависимость.
 - Флаг `--version` / `-v` у скрипта.
 
-[Unreleased]: https://github.com/foxtertime/claude-statusline/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/foxtertime/claude-statusline/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/foxtertime/claude-statusline/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/foxtertime/claude-statusline/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/foxtertime/claude-statusline/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/foxtertime/claude-statusline/compare/v1.2.0...v1.3.0

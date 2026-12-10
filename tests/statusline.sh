@@ -130,10 +130,27 @@ equals "$(line 2 "$out")" "Opus 5 (1M) (high)"
 t "шкала контекста и токены"
 out=$(render '{"model":{"display_name":"M"},"context_window":{"used_percentage":12.4,"total_input_tokens":125400,"context_window_size":1000000}}')
 equals "$(line 2 "$out")" "M (1M) │ Ctx ━━────────────────── 12% (125K / 1M)"
-out=$(render '{"context_window":{"used_percentage":100,"total_input_tokens":950,"context_window_size":1500000}}')
-contains "$out" "━━━━━━━━━━━━━━━━━━━━ 100% (950 / 1.5M)"
+out=$(render '{"context_window":{"used_percentage":0,"total_input_tokens":950,"context_window_size":1500000}}')
+contains "$out" "──────────────────── 0% (950 / 1.5M)"
 out=$(render '{"context_window":{"used_percentage":0}}')
 contains "$out" "Ctx ──────────────────── 0%"
+
+t "токены — от окна авто-компакта, к которому относится процент"
+# Claude Code 2.1.336+ считает used_percentage от окна авто-компакта и
+# присылает его целым; context_window_size — полное окно модели.
+win() { line 2 "$(render "$(printf '{"model":{"display_name":"M"},"context_window":{"used_percentage":%s,"total_input_tokens":%s,"context_window_size":%s}}' "$@")")"; }
+equals "$(win 9 37700 1000000)" "M (1M) │ Ctx ━━────────────────── 9% (37K / 400K)"
+contains "$(win 85 341052 1000000)" "85% (341K / 400K)"
+contains "$(win 29 100000 1000000)" "29% (100K / 350K)"
+contains "$(win 30 100000 1000000)" "30% (100K / 330K)"
+# авто-компакт выключен: процент — от полного окна
+contains "$(win 4 37700 1000000)" "4% (37K / 1M)"
+contains "$(win 1 8000 1000000)" "1% (8K / 1M)"
+# окно не больше окна модели, а без него — по одной оценке
+contains "$(win 100 5000000 200000)" "100% (5M / 200K)"
+contains "$(win 50 100000 null)" "50% (100K / 200K)"
+# дробный процент точен: окно не округляется до круглого
+contains "$(win 23.5 100000 1000000)" "24% (100K / 425K)"
 
 t "цвет шкалы зависит от уровня"
 colored() { printf '{"context_window":{"used_percentage":%s}}' "$1" | NO_COLOR='' "$BASH" "$SCRIPT"; }

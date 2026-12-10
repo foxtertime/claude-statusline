@@ -31,7 +31,7 @@
 
 set -u
 
-VERSION="1.5.0"
+VERSION="1.5.1"
 
 SUBJECT_MAX=40
 SESSION_MAX=30
@@ -663,7 +663,7 @@ demo_git() {
 # read_input [json] — parse the given JSON, or stdin when none is given
 read_input() {
     cwd="" model="" effort=""
-    ctx_pct="" ctx_used="" ctx_size=""
+    ctx_pct="" ctx_used="" ctx_size="" ctx_window=""
     five_pct="" five_reset="" week_pct="" week_reset=""
     spend_pct="" spend_reset="" spend_usd=""
     pr_number="" pr_url="" pr_state="" pr_kind=""
@@ -695,6 +695,26 @@ read_input() {
                 | if $cents % 100 == 0 then "\($cents / 100 | floor)"
                   else "\($cents / 100 | floor).\($cents % 100 + 100 | tostring | .[1:])" end
             else "" end;
+        # The window used_percentage is measured against: the auto-compact
+        # window, or context_window_size when auto-compact is off. Claude
+        # Code does not send it, so it is worked out from the tokens. An
+        # integer percentage only puts it in an interval: take
+        # context_window_size if it is in there, otherwise the roundest value.
+        def window:
+            .total_input_tokens? as $t | .used_percentage? as $p
+            | (.context_window_size? | if safe and . > 0 then . else 1e15 end) as $cap
+            | if ($t | safe) and ($p | safe) and $t > 0 and $p > 0 then
+                ($t * 100 / $p) as $est
+                | if $p != ($p | floor) then [$est, $cap] | min | round
+                  else
+                    ($t * 100 / ($p + 0.5)) as $lo
+                    | ([$t * 100 / ($p - 0.5), $cap] | min) as $hi
+                    | first(($cap, (100000, 50000, 10000, 1000 | ($est / . | round) * .))
+                        | select(. > $lo and . <= $hi))
+                      // ([$est, $cap] | min | round)
+                  end
+                | int
+              else "" end;
         (.context_window? // {}) as $ctx
         | (.rate_limits? // {}) as $rl
         | ($rl.spend_limit? // {}) as $spend
@@ -713,6 +733,7 @@ read_input() {
           @sh "ctx_pct=\($ctx.used_percentage? | int)",
           @sh "ctx_used=\($ctx.total_input_tokens? | int)",
           @sh "ctx_size=\($ctx.context_window_size? | int)",
+          @sh "ctx_window=\($ctx | window)",
           @sh "five_pct=\($rl.five_hour?.used_percentage? | int)",
           @sh "five_reset=\($rl.five_hour?.resets_at? | int)",
           @sh "week_pct=\($rl.seven_day?.used_percentage? | int)",
@@ -1146,10 +1167,11 @@ context_form() {
     local out
     bar "$ctx_pct" "$2"
     out="${C_DIM}${L_CTX}${C_RESET} ${REPLY} ${C_TEXT}${ctx_pct}%"
-    if [ "$1" -eq 1 ] && [ -n "$ctx_used" ] && [ -n "$ctx_size" ] && shown tokens; then
+    local window=${ctx_window:-$ctx_size}
+    if [ "$1" -eq 1 ] && [ -n "$ctx_used" ] && [ -n "$window" ] && shown tokens; then
         fmt_tokens "$ctx_used"
         out="${out} (${REPLY} / "
-        fmt_tokens "$ctx_size"
+        fmt_tokens "$window"
         out="${out}${REPLY})"
     fi
     REPLY="${out}${C_RESET}"
